@@ -526,15 +526,17 @@ pub fn add(
         }
     }
 
+    // Always statically compile glad for OpenGL support.
+    // This is needed both for exe builds (gtk apprt) and lib builds
+    // (embedded apprt on Linux using GtkGLArea).
+    step.addIncludePath(b.path("vendor/glad/include/"));
+    step.addCSourceFile(.{
+        .file = b.path("vendor/glad/src/gl.c"),
+        .flags = &.{},
+    });
+
     // If we're building an exe then we have additional dependencies.
     if (step.kind != .lib) {
-        // We always statically compile glad
-        step.addIncludePath(b.path("vendor/glad/include/"));
-        step.addCSourceFile(.{
-            .file = b.path("vendor/glad/src/gl.c"),
-            .flags = &.{},
-        });
-
         // When we're targeting flatpak we ALWAYS link GTK so we
         // get access to glib for dbus.
         if (self.config.flatpak) step.linkSystemLibrary2("gtk4", dynamic_link_opts);

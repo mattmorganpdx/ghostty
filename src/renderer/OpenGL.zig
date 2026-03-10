@@ -170,9 +170,14 @@ pub fn surfaceInit(surface: *apprt.Surface) !void {
         => try prepareContext(null),
 
         apprt.embedded => {
-            // TODO(mitchellh): this does nothing today to allow libghostty
-            // to compile for OpenGL targets but libghostty is strictly
-            // broken for rendering on this platforms.
+            // On Linux, the embedder provides a GtkGLArea whose GL context
+            // is already current. Load GL function pointers from the global
+            // context, same as the GTK apprt.
+            if (comptime builtin.target.os.tag == .linux) {
+                try prepareContext(null);
+            }
+            // On other platforms (macOS/iOS), Metal is used instead of OpenGL
+            // so this path should not be reached in practice.
         },
     }
 
@@ -209,9 +214,9 @@ pub fn threadEnter(self: *const OpenGL, surface: *apprt.Surface) !void {
         },
 
         apprt.embedded => {
-            // TODO(mitchellh): this does nothing today to allow libghostty
-            // to compile for OpenGL targets but libghostty is strictly
-            // broken for rendering on this platforms.
+            // On Linux with embedded apprt, we follow the same pattern as GTK:
+            // the GL context is managed by the embedder's GtkGLArea and
+            // rendering happens on the main thread. No threaded GL setup needed.
         },
     }
 }
@@ -229,7 +234,8 @@ pub fn threadExit(self: *const OpenGL) void {
         },
 
         apprt.embedded => {
-            // TODO: see threadEnter
+            // On Linux, GL bindings are shared globally (same as GTK).
+            // No cleanup needed.
         },
     }
 }

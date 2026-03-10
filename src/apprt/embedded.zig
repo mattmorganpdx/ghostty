@@ -26,6 +26,11 @@ const log = std.log.scoped(.embedded_window);
 pub const resourcesDir = internal_os.resourcesDir;
 
 pub const App = struct {
+    /// On Linux, GTK's GLArea does not support drawing from a different
+    /// thread, so we must dispatch draw calls from the renderer thread
+    /// back to the app/main thread. This mirrors the GTK apprt behavior.
+    pub const must_draw_from_app_thread = if (builtin.target.os.tag == .linux) true else false;
+
     /// Because we only expect the embedding API to be used in embedded
     /// environments, the options are extern so that we can expose it
     /// directly to a C callconv and not pay for any translation costs.
@@ -342,6 +347,7 @@ pub const App = struct {
 pub const Platform = union(PlatformTag) {
     macos: MacOS,
     ios: IOS,
+    linux: Linux,
 
     // If our build target for libghostty is not darwin then we do
     // not include macos support at all.
@@ -355,6 +361,11 @@ pub const Platform = union(PlatformTag) {
         uiview: objc.Object,
     } else void;
 
+    pub const Linux = if (builtin.target.os.tag == .linux) struct {
+        /// The GtkGLArea widget pointer for OpenGL rendering.
+        gl_area: *anyopaque,
+    } else void;
+
     // The C ABI compatible version of this union. The tag is expected
     // to be stored elsewhere.
     pub const C = extern union {
@@ -364,6 +375,11 @@ pub const Platform = union(PlatformTag) {
 
         ios: extern struct {
             uiview: ?*anyopaque,
+        },
+
+        // Named gtk_linux in C because "linux" is a predefined macro.
+        gtk_linux: extern struct {
+            gl_area: ?*anyopaque,
         },
     };
 
@@ -384,6 +400,12 @@ pub const Platform = union(PlatformTag) {
                     break :ios error.UIViewMustBeSet);
                 break :ios .{ .ios = .{ .uiview = uiview } };
             } else error.UnsupportedPlatform,
+
+            .linux => if (Linux != void) linux: {
+                const config = c_platform.gtk_linux;
+                break :linux .{ .linux = .{ .gl_area = config.gl_area orelse
+                    return error.GLAreaMustBeSet } };
+            } else error.UnsupportedPlatform,
         };
     }
 };
@@ -394,6 +416,7 @@ pub const PlatformTag = enum(c_int) {
 
     macos = 1,
     ios = 2,
+    linux = 3,
 };
 
 pub const EnvVar = extern struct {
