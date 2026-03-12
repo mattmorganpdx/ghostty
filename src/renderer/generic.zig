@@ -1459,9 +1459,17 @@ pub fn Renderer(comptime GraphicsAPI: type) type {
             // thread delivers the new terminal state/cell buffers, we can show a single-frame
             // blank flash. To avoid this, satisfy the synchronous display by re-presenting the
             // last completed frame and let the normal render loop catch up on the next tick.
-            if (sync and size_changed and self.has_presented.load(.monotonic)) {
-                try self.api.presentLastTarget();
-                return;
+            //
+            // This bail is Darwin-only because on Linux (GTK), must_draw_from_app_thread is true
+            // and ALL draws use sync=true. Bailing here would permanently prevent self.size.screen
+            // from being updated (line ~1542), creating a deadlock where size_changed stays true
+            // and every subsequent frame bails. The cell grid check below (line ~1476) already
+            // correctly handles the "cells not rebuilt yet" case on all platforms.
+            if (comptime builtin.os.tag.isDarwin()) {
+                if (sync and size_changed and self.has_presented.load(.monotonic)) {
+                    try self.api.presentLastTarget();
+                    return;
+                }
             }
 
             // During resize/layout transitions, the platform can trigger draws before the IO
