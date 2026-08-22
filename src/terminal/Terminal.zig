@@ -65,6 +65,15 @@ scrolling_region: ScrollingRegion,
 /// The last reported pwd, if any.
 pwd: std.ArrayList(u8),
 
+/// The exit status reported by the most recent OSC 133;D, when the shell gave
+/// one, and null when it did not.
+///
+/// Terminal state does not act on this: it is recorded so an embedder can tell
+/// whether the last command succeeded without re-parsing the byte stream it has
+/// already handed us. Cleared rather than kept when a command ends without a
+/// status, because a stale code read as the current one is worse than no code.
+last_command_exit_code: ?i32 = null,
+
 /// The color state for this terminal.
 colors: Colors,
 
@@ -1189,6 +1198,12 @@ pub fn semanticPrompt(
         },
 
         .end_command => {
+            // The exit status rides on this command as its first value. It
+            // changes no terminal state, but discarding it means an embedder
+            // that wants to know whether the last command succeeded has to
+            // re-parse a stream we have already parsed.
+            self.last_command_exit_code = cmd.readOption(.exit_code);
+
             // From a terminal state perspective, this doesn't really do
             // anything. Other terminals appear to do nothing here. I think
             // its reasonable at this point to reset our semantic content
